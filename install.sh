@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Detect shell config
+if [[ -n "${ZSH_VERSION-}" || "${SHELL-}" =~ zsh ]]; then
+  SHELL_RC="${HOME}/.zshrc"
+else
+  SHELL_RC="${HOME}/.bashrc"
+fi
+
+add_line_once () {
+  local line="$1" file="$2"
+  grep -Fq "$line" "$file" 2>/dev/null || echo "$line" >> "$file"
+}
+
+have () { command -v "$1" >/dev/null 2>&1; }
+
+echo "[*] Using shell rc: $SHELL_RC"
+
+# Alias: k=kubectl (persistent)
+mkdir -p "$(dirname "$SHELL_RC")"
+add_line_once "# kubectl QoL" "$SHELL_RC"
+add_line_once "alias k=kubectl" "$SHELL_RC"
+
+# Package manager detection
+PKG="unknown"
+if [[ "$OSTYPE" == "darwin"* ]] && have brew; then PKG="brew"; fi
+if have apt; then PKG="apt"; fi
+if have pacman; then PKG="pacman"; fi
+
+echo "[*] Package manager: $PKG"
+
+# Install kubectx / kubens
+case "$PKG" in
+  brew)
+    brew update
+    brew install kubectx kubens
+    ;;
+  apt)
+    sudo apt update
+    sudo apt install -y kubectx
+    curl -sS https://webi.sh/kubens | sh
+    if [[ -f "${HOME}/.config/envman/PATH.env" ]]; then
+      add_line_once "source ~/.config/envman/PATH.env" "$SHELL_RC"
+    fi
+    ;;
+  pacman)
+    sudo pacman -Sy --noconfirm kubectx
+    ;;
+  *)
+    echo "[!] Could not detect a supported package manager for kubectx/kubens."
+    ;;
+esac
+
+# Install kubecolor
+if [[ "$PKG" == "brew" ]]; then
+  brew install kubecolor
+elif [[ "$PKG" == "apt" ]]; then
+  sudo apt-get install -y wget dpkg
+  ver="$(wget -qO- https://kubecolor.github.io/packages/deb/version)"
+  arch="$(dpkg --print-architecture)"
+  wget -O /tmp/kubecolor.deb "https://kubecolor.github.io/packages/deb/pool/main/k/kubecolor/kubecolor_${ver}_${arch}.deb"
+  sudo dpkg -i /tmp/kubecolor.deb || sudo apt-get -f install -y
+elif [[ "$PKG" == "pacman" ]]; then
+  if have go; then
+    go install github.com/kubecolor/kubecolor/cmd/kubecolor@latest
+    add_line_once 'export PATH="$HOME/go/bin:$PATH"' "$SHELL_RC"
+  else
+    echo "[!] Install Go or use an AUR helper to get kubecolor."
+  fi
+fi
+
+# Wire kubecolor + quiet completions
+add_line_once 'alias kubectl=kubecolor' "$SHELL_RC"
+if [[ "$SHELL_RC" == *".zshrc" ]]; then
+  add_line_once 'compdef kubecolor=kubectl' "$SHELL_RC"
+  add_line_once 'autoload -Uz compinit && compinit' "$SHELL_RC"
+  add_line_once 'if command -v kubectl >/dev/null; then KUBE_COMP="${XDG_CACHE_HOME:-$HOME/.cache}/kubectl_completion.zsh"; mkdir -p "${KUBE_COMP:h}"; if [[ ! -f $KUBE_COMP || $(command -v kubectl) -nt $KUBE_COMP ]]; then kubectl completion zsh >| "$KUBE_COMP"; fi; source "$KUBE_COMP"; fi' "$SHELL_RC"
+else
+  add_line_once 'source <(kubectl completion bash) 2>/dev/null || true' "$SHELL_RC"
+fi
+
+# Install krew if missing
+if ! command -v kubectl-krew >/dev/null 2>&1 && ! kubectl krew version >/dev/null 2>&1; then
+  echo "[*] Installing krew..."
+  set -x
+  (
+    cd "$(mktemp -d)" &&
+    OS="$(uname | tr '[:upper:]' '[:lower:]')" &&
+    ARCH="$(uname -m | sed -e 's/x86_64/amd64/' -e 's/arm.*$/arm/')" &&
+    KREW="krew-${OS}_${ARCH}" &&
+    curl -fsSLO "https://github.com/kubernetes-sigs/krew/releases/latest/download/${KREW}.tar.gz" &&
+    tar zxvf "${KREW}.tar.gz" &&
+    "./${KREW}" install krew
+  )
+  set +x
+  add_line_once 'export PATH="${KREW_ROOT:-$HOME/.krew}/bin:$PATH"' "$SHELL_RC"
+else
+  echo "[*] Krew already installed."
+fi
+
+# Install kubectl-ai
+if kubectl krew version >/dev/null 2>&1; then
+  kubectl krew install ai || true
+else
+  echo "[!] Could not install kubectl-ai because krew is missing."
+fi
+
+echo
+echo "[✓] Done. Reload your shell:  source $SHELL_RC"
+echo "    Then set your LLM API key, e.g.:  export GEMINI_API_KEY=...  (or OPENAI_API_KEY, etc.)"
