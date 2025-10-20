@@ -24,51 +24,52 @@ add_line_once "alias k=kubectl" "$SHELL_RC"
 
 # Package manager detection
 PKG="unknown"
-if [[ "$OSTYPE" == "darwin"* ]] && have brew; then PKG="brew"; fi
-if have apt; then PKG="apt"; fi
-if have pacman; then PKG="pacman"; fi
+if have yay; then PKG="yay"; fi
+if [[ "$PKG" == "unknown" && "$OSTYPE" == "darwin"* ]] && have brew; then PKG="brew"; fi
+if [[ "$PKG" == "unknown" ]] && have apt; then PKG="apt"; fi
+if [[ "$PKG" == "unknown" ]] && have pacman; then PKG="pacman"; fi
 
 echo "[*] Package manager: $PKG"
 
-# Install kubectx / kubens
+# Install kubectx / kubens / kubecolor
 case "$PKG" in
+  yay)
+    echo "[*] Installing with yay..."
+    yay -S --noconfirm kubectx kubecolor
+    ;;
   brew)
+    echo "[*] Installing with Homebrew..."
     brew update
-    brew install kubectx kubens
+    brew install kubectx kubens kubecolor
     ;;
   apt)
+    echo "[*] Installing with apt..."
     sudo apt update
     sudo apt install -y kubectx
+    # Using webi.sh for kubens on Debian-based systems
     curl -sS https://webi.sh/kubens | sh
     if [[ -f "${HOME}/.config/envman/PATH.env" ]]; then
       add_line_once "source ~/.config/envman/PATH.env" "$SHELL_RC"
     fi
+    # Install kubecolor for apt
+    if ! have kubecolor; then
+      sudo apt-get install -y wget dpkg
+      ver="$(wget -qO- https://kubecolor.github.io/packages/deb/version)"
+      arch="$(dpkg --print-architecture)"
+      wget -O /tmp/kubecolor.deb "https://kubecolor.github.io/packages/deb/pool/main/k/kubecolor/kubecolor_${ver}_${arch}.deb"
+      sudo dpkg -i /tmp/kubecolor.deb || sudo apt-get -f install -y
+    fi
     ;;
   pacman)
+    echo "[*] Installing with pacman..."
     sudo pacman -Sy --noconfirm kubectx
+    echo "[!] The 'kubectx' package from the official repositories includes 'kubens'."
+    echo "[!] For 'kubecolor', an AUR helper like 'yay' is recommended (e.g., 'yay -S kubecolor')."
     ;;
   *)
-    echo "[!] Could not detect a supported package manager for kubectx/kubens."
+    echo "[!] Could not detect a supported package manager for kubectx/kubens/kubecolor."
     ;;
 esac
-
-# Install kubecolor
-if [[ "$PKG" == "brew" ]]; then
-  brew install kubecolor
-elif [[ "$PKG" == "apt" ]]; then
-  sudo apt-get install -y wget dpkg
-  ver="$(wget -qO- https://kubecolor.github.io/packages/deb/version)"
-  arch="$(dpkg --print-architecture)"
-  wget -O /tmp/kubecolor.deb "https://kubecolor.github.io/packages/deb/pool/main/k/kubecolor/kubecolor_${ver}_${arch}.deb"
-  sudo dpkg -i /tmp/kubecolor.deb || sudo apt-get -f install -y
-elif [[ "$PKG" == "pacman" ]]; then
-  if have go; then
-    go install github.com/kubecolor/kubecolor/cmd/kubecolor@latest
-    add_line_once 'export PATH="$HOME/go/bin:$PATH"' "$SHELL_RC"
-  else
-    echo "[!] Install Go or use an AUR helper to get kubecolor."
-  fi
-fi
 
 # Wire kubecolor + quiet completions
 add_line_once 'alias kubectl=kubecolor' "$SHELL_RC"
