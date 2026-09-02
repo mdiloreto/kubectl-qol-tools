@@ -23,6 +23,7 @@ This script installs and configures the following tools to improve your `kubectl
 - **`k` alias**: A shorter alias for the `kubectl` command.
 - **`kubectx`**: Easily switch between different Kubernetes contexts.
 - **`kubens`**: Easily switch between different Kubernetes namespaces.
+- **`kind`**: A tool for running local Kubernetes clusters using Docker container "nodes".
 - **`kubecolor`**: Colorizes the output of `kubectl` commands for better readability.
 - **`krew`**: A plugin manager for `kubectl`, used to install and manage `kubectl` plugins.
 - **`kubectl-ai`**: A `krew` plugin that allows you to interact with your Kubernetes cluster using natural language.

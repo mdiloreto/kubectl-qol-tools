@@ -71,15 +71,36 @@ case "$PKG" in
     ;;
 esac
 
+# Install kind
+echo "[*] Installing kind..."
+if have kind; then
+  echo "[*] kind is already installed."
+else
+  case "$PKG" in
+    yay)
+      yay -S --noconfirm kind
+      ;;
+    brew)
+      brew install kind
+      ;;
+    *)
+      echo "[*] Installing kind from official source..."
+      OS="$(uname | tr '[:upper:]' '[:lower:]')"
+      ARCH="$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')"
+      curl -Lo ./kind "https://kind.sigs.k8s.io/dl/latest/kind-${OS}-${ARCH}"
+      chmod +x ./kind
+      sudo mv ./kind /usr/local/bin/kind
+      ;;
+  esac
+fi
+
 # Wire kubecolor + quiet completions
 add_line_once 'alias kubectl=kubecolor' "$SHELL_RC"
 if [[ "$SHELL_RC" == *".zshrc" ]]; then
   add_line_once 'compdef kubecolor=kubectl' "$SHELL_RC"
-  add_line_once 'autoload -Uz compinit && compinit' "$SHELL_RC"
-  add_line_once 'if command -v kubectl >/dev/null; then KUBE_COMP="${XDG_CACHE_HOME:-$HOME/.cache}/kubectl_completion.zsh"; mkdir -p "${KUBE_COMP:h}"; if [[ ! -f $KUBE_COMP || $(command -v kubectl) -nt $KUBE_COMP ]]; then kubectl completion zsh >| "$KUBE_COMP"; fi; source "$KUBE_COMP"; fi' "$SHELL_RC"
-else
-  add_line_once 'source <(kubectl completion bash) 2>/dev/null || true' "$SHELL_RC"
+  add_line_once 'autoload -U +X bashcompinit && bashcompinit' "$SHELL_RC"
 fi
+add_line_once 'source <(kubectl completion bash) 2>/dev/null || true' "$SHELL_RC"
 
 # Install krew if missing
 if ! command -v kubectl-krew >/dev/null 2>&1 && ! kubectl krew version >/dev/null 2>&1; then

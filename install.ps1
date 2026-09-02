@@ -40,6 +40,18 @@ if (Get-Command winget -ErrorAction SilentlyContinue) {
   Write-Host "[!] winget not found. Install kubecolor manually."
 }
 
+# Install kind
+if (Get-Command kind -ErrorAction SilentlyContinue) {
+  Write-Host "[*] kind is already installed."
+}
+elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+  Write-Host "[*] Installing kind with winget..."
+  winget install --id Kubernetes.kind -e --silent
+}
+else {
+  Write-Host "[!] winget not found. Install kind manually from https://kind.sigs.k8s.io/docs/user/quick-start/#installing-on-windows"
+}
+
 # Install Krew (robust + idempotent)
 function Ensure-UserPathContains([string]$Dir) {
   if ($env:PATH -notlike "*$Dir*") {
